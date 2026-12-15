@@ -1,0 +1,47 @@
+
+# Credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Databases
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+
+# Audio recordings
+*.wav
+*.mp3
+*.aiff
+*.aif
+*.pcm
+*.m4a
+*.ogg
+*.webm
+*.flac
+
+# Frontend
+node_modules/
+.next/
+out/
+.vercel/
+*.tsbuildinfo
+
+# Temporary files
+*.log
+*.tmp
+.DS_Store
