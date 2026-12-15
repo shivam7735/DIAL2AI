@@ -36,6 +36,7 @@ export interface VoiceConversation {
   question: string;
   answer: string;
   audio: Blob;
+  interrupted?: boolean;
 
   history: HistoryMessage[];
   memoryMessages: number;
@@ -48,7 +49,12 @@ export interface VoiceConversation {
   };
 }
 
-
+export class VoicePlaybackInterrupted extends Error {
+  constructor() {
+    super("Voice playback interrupted.");
+    this.name = "VoicePlaybackInterrupted";
+  }
+}
 // Limit conversation memory
 
 export function limitHistory(
@@ -398,8 +404,30 @@ export async function processVoiceConversation(
 
   const ttsStart = performance.now();
 
-  const responseAudio =
-    await generateVoice(answer);
+  let responseAudio: Blob;
+let interrupted = false;
+
+try {
+  const spokenAnswer =
+  answer.length > 2000
+    ? answer.slice(0, 1900).replace(/\s+\S*$/, "").trim() + "..."
+    : answer;
+
+if (answer.length > 2000) {
+  console.warn("Long answer shortened for voice playback.");
+}
+
+responseAudio = await generateVoice(spokenAnswer);
+} catch (error) {
+  if (!(error instanceof VoicePlaybackInterrupted)) {
+    throw error;
+  }
+
+  interrupted = true;
+  responseAudio = new Blob([], { type: "audio/mpeg" });
+
+  console.log("Voice response interrupted by user.");
+}
 
   const ttsTime =
     (performance.now() - ttsStart) / 1000;
@@ -437,6 +465,7 @@ export async function processVoiceConversation(
     answer,
 
     audio: responseAudio,
+    interrupted,
 
     history: updatedHistory,
 

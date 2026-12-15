@@ -44,7 +44,10 @@ import type {
 } from "@/lib/api";
 
 import { MAX_MEMORY_TURNS } from "@/lib/api";
-import { generateSpeech } from "@/lib/api";
+import {
+  generateSpeech,
+  VoicePlaybackInterrupted,
+} from "@/lib/api";
 
 import {
   supportsProgressiveAudio,
@@ -147,11 +150,14 @@ export default function VoiceStudio() {
   const mountedRef = useRef(true);
 
   const busyRef = useRef(false);
+  const autoRecordAfterInterruptRef = useRef(false);
   const playbackStartRef = useRef<number | null>(null);
   const [playbackLatency, setPlaybackLatency] =
   useState<number | null>(null);
     const streamingAbortRef =
     useRef<AbortController | null>(null);
+    const interruptedControllersRef =
+  useRef(new WeakSet<AbortController>());
 
   const [isStreaming, setIsStreaming] =
     useState(false);
@@ -467,6 +473,27 @@ async function handleGoHome() {
 
   }
 
+function interruptPlayback() {
+
+  const controller = streamingAbortRef.current;
+
+  audioRef.current?.pause();
+
+  if (controller && !controller.signal.aborted) {
+
+    interruptedControllersRef.current.add(controller);
+
+    controller.abort();
+
+    console.log("Barge-in: Active audio stream cancelled.");
+
+  } else {
+
+    setStatus("completed");
+
+  }
+
+}
 
   // Generate progressive browser audio
 
@@ -524,6 +551,10 @@ setAudioUrl(url);
           setAudioUrl(null);
         }
 
+      }
+
+            if (interruptedControllersRef.current.has(controller)) {
+        throw new VoicePlaybackInterrupted();
       }
 
       throw error;
@@ -596,7 +627,15 @@ setMemoryMessages(result.memoryMessages);
         latency: result.latency,
       },
     ]);
+if (result.interrupted) {
 
+  setLatency(null);
+  setPlaybackLatency(null);
+  setStatus("completed");
+
+  return;
+
+}
     setLatency(result.latency);
 
         // Preserve the existing progressive audio player
@@ -623,7 +662,161 @@ setMemoryMessages(result.memoryMessages);
     }
   }
 
+// AI-powered barge-in using Silero VAD
 
+useEffect(() => {
+
+  if (status !== "speaking") return;
+
+  let disposed = false;
+  let triggered = false;
+
+  let vad: import("@ricky0123/vad-web").MicVAD | null = null;
+
+  let stream: MediaStream | null = null;
+
+  async function initializeVAD() {
+
+    try {
+
+      const { MicVAD } = await import(
+        "@ricky0123/vad-web"
+      );
+
+      if (disposed) return;
+
+      vad = await MicVAD.new({
+
+        model: "v5",
+
+        baseAssetPath: "/vad/",
+
+        onnxWASMBasePath: "/vad/",
+
+        positiveSpeechThreshold: 0.80,
+
+        negativeSpeechThreshold: 0.35,
+
+        minSpeechMs: 300,
+
+        redemptionMs: 400,
+
+        preSpeechPadMs: 100,
+
+        startOnLoad: false,
+
+        getStream: async () => {
+
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              channelCount: 1,
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true,
+            },
+          });
+
+          if (disposed) {
+
+            stream.getTracks().forEach(
+              (track) => track.stop()
+            );
+
+            throw new Error("VAD monitoring closed.");
+
+          }
+
+          return stream;
+
+        },
+
+        onSpeechRealStart: () => {
+
+          if (
+            disposed ||
+            triggered ||
+            !audioRef.current ||
+            audioRef.current.paused
+          ) return;
+
+          triggered = true;
+
+          console.log(
+            "Silero VAD: Human speech detected."
+          );
+
+          autoRecordAfterInterruptRef.current = true;
+
+          interruptPlayback();
+
+          if (!busyRef.current) {
+
+            autoRecordAfterInterruptRef.current = false;
+
+            void startRecording(true);
+
+          }
+
+        },
+
+      });
+
+      if (disposed) {
+
+        await vad.destroy();
+        return;
+
+      }
+
+      await vad.start();
+
+      if (disposed) {
+
+        await vad.destroy();
+        return;
+
+      }
+
+      console.log("Silero VAD: Monitoring active.");
+
+    } catch (error) {
+
+      stream?.getTracks().forEach(
+        (track) => track.stop()
+      );
+
+      if (!disposed) {
+
+        console.error(
+          "Silero VAD initialization failed:",
+          error
+        );
+
+      }
+
+    }
+
+  }
+
+  void initializeVAD();
+
+  return () => {
+
+    disposed = true;
+
+    stream?.getTracks().forEach(
+      (track) => track.stop()
+    );
+
+    if (vad) {
+
+      void vad.destroy().catch(console.warn);
+
+    }
+
+  };
+
+}, [status]);
   // Play the generated AI response
 
   useEffect(() => {
@@ -659,10 +852,123 @@ setMemoryMessages(result.memoryMessages);
 
   }
 
+// Automatic silence detection during recording
 
+useEffect(() => {
+
+  if (status !== "recording") return;
+
+  const stream = streamRef.current;
+
+  if (!stream) return;
+
+  const context = new AudioContext();
+
+  const source =
+    context.createMediaStreamSource(stream);
+
+  const analyser = context.createAnalyser();
+
+  analyser.fftSize = 1024;
+
+  source.connect(analyser);
+
+  const samples = new Float32Array(
+    analyser.fftSize
+  );
+
+  let frameId = 0;
+  let hasSpoken = false;
+  let speechStarted = 0;
+  let lastSpeechTime = 0;
+  let disposed = false;
+
+  function detectSilence() {
+
+    if (
+      disposed ||
+      recorderRef.current?.state !== "recording"
+    ) return;
+
+    analyser.getFloatTimeDomainData(samples);
+
+    let energy = 0;
+
+    for (const sample of samples) {
+      energy += sample * sample;
+    }
+
+    const rms = Math.sqrt(
+      energy / samples.length
+    );
+
+    const now = performance.now();
+
+    if (rms > 0.025) {
+
+      if (!speechStarted) {
+        speechStarted = now;
+      }
+
+      if (now - speechStarted > 120) {
+        hasSpoken = true;
+      }
+
+      lastSpeechTime = now;
+
+    } else {
+
+      speechStarted = 0;
+
+      if (
+        hasSpoken &&
+        now - lastSpeechTime > 1400
+      ) {
+
+        console.log(
+          "Silence detected: Finishing recording."
+        );
+
+        stopRecording();
+
+        return;
+
+      }
+
+    }
+
+    frameId =
+      requestAnimationFrame(detectSilence);
+
+  }
+
+  void context.resume().then(() => {
+
+    if (!disposed) {
+      detectSilence();
+    }
+
+  }).catch(console.warn);
+
+  return () => {
+
+    disposed = true;
+
+    cancelAnimationFrame(frameId);
+
+    source.disconnect();
+    analyser.disconnect();
+
+    if (context.state !== "closed") {
+      void context.close().catch(() => {});
+    }
+
+  };
+
+}, [status]);
   // Start microphone recording
 
-  async function startRecording() {
+  async function startRecording(afterInterrupt = false) {
 
     if (busyRef.current) return;
 
@@ -689,7 +995,20 @@ setMemoryMessages(result.memoryMessages);
 
     setStatus("requesting");
 
-    try {
+    try {if (afterInterrupt) {
+
+  console.log("Barge-in: Waiting for interruption to finish.");
+
+  await new Promise<void>(
+    (resolve) => setTimeout(resolve, 900)
+  );
+
+  if (!mountedRef.current) {
+    busyRef.current = false;
+    return;
+  }
+
+}
 
       const stream =
         await navigator.mediaDevices.getUserMedia({
@@ -788,9 +1107,20 @@ setMemoryMessages(result.memoryMessages);
 
         } finally {
 
-          busyRef.current = false;
+  busyRef.current = false;
 
-        }
+  if (
+    autoRecordAfterInterruptRef.current &&
+    mountedRef.current
+  ) {
+
+    autoRecordAfterInterruptRef.current = false;
+
+    void startRecording(true);
+
+  }
+
+}
 
       };
 
@@ -1172,7 +1502,11 @@ onPlaying={() => {
 
 }}
 
-                onPause={() => setStatus("completed")}
+                onPause={() =>
+  setStatus((previous) =>
+    previous === "speaking" ? "completed" : previous
+  )
+}
                 onEnded={() => setStatus("completed")}
                 onError={() => {
                   setError("Unable to play AI audio.");
@@ -1184,7 +1518,15 @@ onPlaying={() => {
 
                 If audio does not autoplay, press Play.
 
-              </p>
+              </p>{isSpeaking && (
+  <button
+    type="button"
+    onClick={interruptPlayback}
+    className="mt-4 rounded-xl border border-red-500/30 bg-red-500/10 px-5 py-2 text-sm font-semibold text-red-400 hover:bg-red-500/20"
+  >
+    Stop Speaking
+  </button>
+)}
 
             </div>
 

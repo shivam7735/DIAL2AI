@@ -45,3 +45,6 @@ out/
 *.log
 *.tmp
 .DS_Store
+
+# Generated Silero VAD assets
+/frontend/public/vad/

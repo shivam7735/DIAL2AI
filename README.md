@@ -163,3 +163,48 @@ from the Git repository.
 Git Push Pray
 
 Building intelligence without barriers.
+
+## Intelligent Browser Barge-in
+
+Dial2AI Voice Studio supports:
+
+- AI-powered speech detection using Silero V5 VAD.
+- Automatic interruption during AI voice playback.
+- Automatic microphone reactivation after interruption.
+- Automatic recording completion after 1.4 seconds of silence.
+- English, Hindi and Hinglish voice interruption.
+- Improved environmental noise rejection.
+- Conversation memory preservation during interruption.
+- Manual Stop Speaking control.
+
+### VAD Configuration
+
+| Parameter | Value |
+|---|---|
+| Speech probability threshold | 0.80 |
+| Minimum speech duration | 300 ms |
+| Microphone restart delay | 900 ms |
+| End-of-question silence | 1400 ms |
+
+### Automatic VAD Asset Setup
+
+VAD model and ONNX runtime assets are generated locally
+through the frontend setup script.
+
+They are automatically prepared when running:
+
+- npm run dev
+- npm run build
+
+Manual regeneration:
+
+    npm run vad:setup
+
+Generated assets are excluded from Git version control.
+
+### Testing Status
+
+Browser barge-in has been tested locally.
+Telephone cancellation logic has passed controlled simulation.
+Real telephone barge-in remains pending Exotel activation.
+Occasional false speech detection may occur in noisy environments.

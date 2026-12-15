@@ -6,9 +6,13 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "vad:setup": "node scripts/setup-vad.mjs",
+    "predev": "npm run vad:setup",
+    "prebuild": "npm run vad:setup"
   },
   "dependencies": {
+    "@ricky0123/vad-web": "0.0.31",
     "lucide-react": "^1.89.0",
     "next": "16.5.1",
     "react": "19.3.1",
