@@ -28,6 +28,8 @@ The Dial2AI backend uses internet-connected AI services.
 - Live web search
 - Background noise suppression
 - Silence detection
+- Real Exotel phone-call integration
+- Live telephone barge-in
 - Telephone engine simulation
 - WebSocket communication
 - Browser-based Voice Studio
@@ -57,7 +59,7 @@ The Dial2AI backend uses internet-connected AI services.
 
 ```mermaid
 flowchart TD
-    A[Ordinary Phone] --> B[Exotel - Pending Activation]
+    A[Ordinary Phone] --> B[Exotel - Live Phone Calls]
     B --> C[Telephone and WebSocket Engine]
     D[Browser Voice Studio] --> E[FastAPI Backend]
     C --> E
@@ -132,16 +134,31 @@ provider availability and response length.
 
 The browser-based AI voice assistant, conversation
 memory, streaming audio, weather, web search,
-analytics and simulated telephone engine are functional.
+analytics and live Exotel telephone integration are functional.
 
-Exotel integration code has been implemented.
-Real incoming telephone call connectivity remains
-pending provider activation and KYC clarification.
+Real incoming Exotel telephone calls have been successfully tested.
+Live telephone barge-in has also been tested, allowing callers to interrupt AI speech.
 
-Analytics may include simulated telephone sessions
-and development tests, not verified real phone calls.
+Analytics may include simulated sessions and development tests.
+Test data should be distinguished from real-call evidence.
 
 The prototype has been tested primarily on macOS.
+
+## Reliability Validation
+
+- Real Exotel telephone calls successfully tested.
+- Live telephone barge-in tested.
+- WebSocket greeting and audio playback verified.
+- Simulated TTS failure successfully triggered spoken recovery.
+- Recovery audio received and playback acknowledged.
+- A follow-up spoken question was processed successfully
+  on the same WebSocket connection.
+- The assistant generated a correct spoken answer.
+- WebSocket connection remained active during recovery.
+
+These recovery tests were performed locally using a
+simulated telephone client, separately from the live
+Exotel calling and barge-in tests.
 
 ## Security and Privacy
 
@@ -151,7 +168,7 @@ from the Git repository.
 
 ## Future Development
 
-- Complete real telephone call integration
+- Further improve live-call reliability and audio quality
 - Cloud deployment
 - Additional regional languages
 - Improved live search latency
@@ -206,5 +223,5 @@ Generated assets are excluded from Git version control.
 
 Browser barge-in has been tested locally.
 Telephone cancellation logic has passed controlled simulation.
-Real telephone barge-in remains pending Exotel activation.
+Real telephone barge-in has been tested on live Exotel calls.
 Occasional false speech detection may occur in noisy environments.
