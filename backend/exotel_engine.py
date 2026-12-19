@@ -333,17 +333,92 @@ async def exotel_websocket(websocket: WebSocket):
             response_task = None
 
 
-    # Handle response generation failures
+        # Handle response generation failures
     async def handle_response_error():
+
+        nonlocal pending_mark
+        nonlocal mark_sent
+        nonlocal barge_in_time
 
         logger.exception(
             "Voice response task failed."
         )
 
-        with suppress(Exception):
+        mark_sent = False
+        pending_mark = f"{pending_mark}_recovery"
 
-            await websocket.close(code=1011)
+        barge_in_time = 0.0
+        barge_in_buffer.clear()
 
+        try:
+
+            async with asyncio.timeout(12):
+
+                # Clear unfinished playback
+                await websocket.send_json({
+                    "event": "clear",
+                    "stream_sid": stream_sid
+                })
+
+                fallback_text = (
+                    "Sorry, I encountered a temporary issue. "
+                    "Could you please repeat your question?"
+                )
+
+                fallback_audio = await generate_speech(
+                    fallback_text
+                )
+
+                await send_pcm_stream(
+                    websocket,
+                    stream_sid,
+                    buffered_audio_stream(
+                        fallback_audio,
+                        sample_rate
+                    ),
+                    sample_rate
+                )
+
+                mark_sent = True
+
+                await send_mark(
+                    websocket,
+                    stream_sid,
+                    pending_mark
+                )
+
+            logger.info(
+                "Recovery message sent successfully."
+            )
+
+        except asyncio.CancelledError:
+
+            raise
+
+        except Exception:
+
+            logger.exception(
+                "Recovery audio failed."
+            )
+
+            mark_sent = False
+
+            with suppress(Exception):
+
+                async with asyncio.timeout(2):
+
+                    await websocket.send_json({
+                        "event": "clear",
+                        "stream_sid": stream_sid
+                    })
+
+            pending_mark = None
+            barge_in_time = 0.0
+            barge_in_buffer.clear()
+
+            logger.info(
+                "Returning to listening mode."
+            )
 
     # Generate and stream welcome message
     async def stream_greeting(mark_name):

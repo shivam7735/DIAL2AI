@@ -61,32 +61,38 @@ async def stream_backup_mp3(text):
 async def stream_speech(text, sample_rate=8000):
 
     start = time.perf_counter()
-
     audio_started = False
 
     try:
 
-        async with asyncio.timeout(STREAM_TIMEOUT):
+        async with aclosing(
+            stream_mp3_to_pcm(
+                stream_voice_mp3(text),
+                sample_rate
+            )
+        ) as pcm_stream:
 
-            async with aclosing(
-                stream_mp3_to_pcm(
-                    stream_voice_mp3(text),
-                    sample_rate
-                )
-            ) as pcm_stream:
+            while True:
 
-                async for chunk in pcm_stream:
+                try:
+                    async with asyncio.timeout(STREAM_TIMEOUT):
+                        chunk = await anext(pcm_stream)
 
-                    if not audio_started:
+                except StopAsyncIteration:
+                    break
 
-                        audio_started = True
+                if not chunk:
+                    continue
 
-                        logger.info(
-                            "First streaming PCM: %.3f seconds",
-                            time.perf_counter() - start
-                        )
+                if not audio_started:
+                    audio_started = True
 
-                    yield chunk
+                    logger.info(
+                        "First streaming PCM: %.3f seconds",
+                        time.perf_counter() - start
+                    )
+
+                yield chunk
 
         if not audio_started:
 
@@ -117,7 +123,6 @@ async def stream_speech(text, sample_rate=8000):
         ) as backup_stream:
 
             async for chunk in backup_stream:
-
                 yield chunk
 
     logger.info(
