@@ -144,6 +144,39 @@ Test data should be distinguished from real-call evidence.
 
 The prototype has been tested primarily on macOS.
 
+## Project Screenshots
+
+Explore the Dial2AI frontend interfaces.
+
+### Voice Studio
+
+Multilingual AI voice conversations with microphone controls,
+conversational memory, and live backend connectivity.
+
+<details>
+<summary>View Voice Studio Screenshot</summary>
+
+![Dial2AI Voice Studio](docs/screenshots/voice-studio.png)
+
+</details>
+
+### Analytics Dashboard
+
+Session statistics, questions processed, session distribution,
+and activity monitoring.
+
+<details>
+<summary>View Analytics Dashboard Screenshot</summary>
+
+![Dial2AI Analytics Dashboard](docs/screenshots/analytics-dashboard.png)
+
+</details>
+
+Dashboard statistics may include development and simulated
+sessions, not only real telephone calls.
+
+---
+
 ## Reliability Validation
 
 - Real Exotel telephone calls successfully tested.
